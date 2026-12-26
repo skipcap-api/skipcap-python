@@ -1,0 +1,54 @@
+# Changelog
+
+## 0.1.1
+
+Contract alignment and reliability fixes.
+
+- Require a non-empty `instructions` string on `GridTask` and `grid()` to match
+  the API requirement.
+- Shield `response.aclose()` with `anyio.CancelScope(shield=True)` during
+  cancellation in `AsyncSkipCap`.
+- Validate `attempts >= 1` in `solve()` before reading local image files from
+  disk.
+- Reject `bool` values passed where integers are expected (`wait`, `numeric`,
+  and integer response fields).
+- Align `page_data=""` handling, `client_page_failure*` billing reasons, and
+  HTTP 504 handling without `task_id`.
+
+## 0.1.0
+
+First release.
+
+- `task_proxy` is a `TaskProxy`
+  (`type`, `host`, `port`, `login`, `password`).
+  `recaptcha_v2` and `turnstile` take it; `recaptcha_v3` has no proxy. A wrong
+  type, a port outside 1–65535 or a login without a password raises
+  `ValueError` before any request. The login and password are kept out of
+  errors and `repr`.
+- Error code `codes.PROXY_UNREACHABLE` (`proxy_unreachable`): the task proxy
+  did not work. The task is not sent again.
+- `Solution.billing` and `TaskFailedError.billing`: a `Billing` with
+  `charged` and `reason`, or `None` when the API did not say.
+- `balance()` reads the balance of the account (`GET /api/balance`): a
+  `Balance` with `limited`, `real`, `bonus`, `frozen`, `available`,
+  `bonus_expires_at` and `bonus_expiring`; sums are decimal strings as sent,
+  so no digit is lost. A balance too low for a task raises
+  `InsufficientBalanceError` (HTTP 402 `insufficient_balance`), never retried.
+  Codes `codes.INSUFFICIENT_BALANCE`, `codes.BALANCE_UNAVAILABLE` (a balance
+  read is retried after it), `codes.INSUFFICIENT_SCOPE` and
+  `codes.IP_NOT_ALLOWED`.
+- `balance()` raises too many balance reads (`RateLimitError`) at once, with no
+  repeat, unless the answer has `Retry-After`. An HTTP 402 is final even when
+  its body breaks off: never retried, code `insufficient_balance`.
+
+- `SkipCap` and `AsyncSkipCap` clients with `image`, `text`, `grid`,
+  `recaptcha_v2`, `recaptcha_v3`, `turnstile`, `solve`, `submit`, `result`,
+  `wait` and `report`.
+- Defaults: timeouts 5 s (connect), 75 s (requests that wait for the answer),
+  30 s (other requests); deadlines 70 s (`image`, `text`, `grid`), 300 s
+  (reCAPTCHA, Turnstile, `wait()`), 180 s (`wait()` with `interval`); 2 retries
+  per request; 2 tasks per `solve()`.
+- While waiting for a task, temporary errors do not end the wait; only the
+  deadline, a request error or a failed task does.
+- The client's own connection has no cap on parallel requests and does not
+  follow redirects.

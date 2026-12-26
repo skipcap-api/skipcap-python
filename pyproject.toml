@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skipcap"
+dynamic = ["version"]
+description = "Python client for the SkipCap CAPTCHA solving API"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "SkipCap", email = "support@skipcap.io" }]
+requires-python = ">=3.11"
+dependencies = [
+    "httpx2>=2.12,<3",
+    "anyio>=4.10",
+]
+keywords = ["captcha", "recaptcha", "turnstile", "skipcap"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://skipcap.io"
+Documentation = "https://skipcap.io/docs"
+Repository = "https://github.com/skipcap-api/skipcap-python"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pyyaml>=6.0",
+    "types-pyyaml>=6.0",
+]
+
+[tool.hatch.version]
+path = "src/skipcap/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
