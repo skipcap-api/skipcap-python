@@ -337,3 +337,81 @@ class TurnstileTask(Task):
                 proxy=self.task_proxy._body() if self.task_proxy else None,
             ),
         )
+
+
+def _trimmed_optional(name: str, value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError(f"{name} must be a str")
+    return value.strip() or None
+
+
+@dataclass(frozen=True, kw_only=True)
+class AwsWafTask(Task):
+    """AWS WAF: a token for ``website_url``.
+
+    ``website_url`` and ``task_proxy`` are required. ``key``, ``iv`` and
+    ``context`` are optional challenge parameters: pass all three together or
+    omit all three. When set, the task is valid for one attempt only and is
+    never sent twice. Unlike Turnstile, ``user_agent`` is applied when
+    obtaining the token; use ``solution.user_agent`` for the effective
+    User-Agent.
+    """
+
+    website_url: str
+    task_proxy: TaskProxy
+    key: str | None = field(default=None, repr=False)
+    iv: str | None = field(default=None, repr=False)
+    context: str | None = field(default=None, repr=False)
+    challenge_script: str | None = None
+    captcha_script: str | None = None
+    user_agent: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.website_url, str):
+            raise TypeError("website_url must be a str")
+        if not self.website_url.strip():
+            raise ValueError("website_url must not be empty")
+        if self.task_proxy is None:
+            raise ValueError("task_proxy is required")
+        _check_proxy(self.task_proxy)
+        challenge = (
+            _trimmed_optional("key", self.key),
+            _trimmed_optional("iv", self.iv),
+            _trimmed_optional("context", self.context),
+        )
+        if sum(value is not None for value in challenge) not in (0, 3):
+            raise ValueError("key, iv and context must all be set or all be empty")
+        _trimmed_optional("challenge_script", self.challenge_script)
+        _trimmed_optional("captcha_script", self.captcha_script)
+        _trimmed_optional("user_agent", self.user_agent)
+
+    @property
+    def _resendable(self) -> bool:
+        # Challenge parameters (key, iv, context) are valid for one attempt only.
+        return not (
+            (self.key and self.key.strip())
+            or (self.iv and self.iv.strip())
+            or (self.context and self.context.strip())
+        )
+
+    @property
+    def _secrets(self) -> tuple[str, ...]:
+        return self.task_proxy._secrets
+
+    def _body(self) -> Body:
+        return _with_options(
+            {"type": "aws_waf", "website_url": self.website_url.strip()},
+            _compact(
+                proxy=self.task_proxy._body(),
+                key=_trimmed_optional("key", self.key),
+                iv=_trimmed_optional("iv", self.iv),
+                context=_trimmed_optional("context", self.context),
+                challenge_script=_trimmed_optional(
+                    "challenge_script", self.challenge_script
+                ),
+                captcha_script=_trimmed_optional("captcha_script", self.captcha_script),
+                user_agent=_trimmed_optional("user_agent", self.user_agent),
+            ),
+        )

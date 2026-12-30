@@ -2,7 +2,7 @@
 
 The official Python client for the [SkipCap](https://skipcap.io) CAPTCHA solving
 API: image and text CAPTCHAs, grids, reCAPTCHA v2 and v3 (including
-Enterprise) and Cloudflare Turnstile, in one call each.
+Enterprise), Cloudflare Turnstile and AWS WAF, in one call each.
 
 - One method call per CAPTCHA. You get the answer as soon as it is ready,
   without writing a polling loop.
@@ -38,7 +38,7 @@ Every method returns a `Solution`:
 | `task_id` | ID of the task, for `report()` and support |
 | `answer` | the text, the grid tiles or the token |
 | `solve_time_ms` | how long solving took, when known |
-| `user_agent` | Turnstile: the User-Agent to send the token with |
+| `user_agent` | Turnstile and AWS WAF: the User-Agent to send the token with |
 | `request_id` | ID of the API response; quote it when you contact support |
 | `metadata` | every other detail the API returned |
 | `billing` | whether the task was charged: a `Billing` with `charged` and `reason`; `None` when the API did not say |
@@ -147,8 +147,7 @@ with SkipCap() as client:
 port or a login without a password raises `ValueError`, a port that is not an
 `int` and a proxy given as a string raise `TypeError`, all before any request. The API refuses a proxy it cannot use with
 `InvalidRequestError` code `invalid_proxy`; if the proxy does not work for the
-task, the task fails with `TaskFailedError` code `proxy_unreachable` and the SDK does not resubmit it. Such a task is free while both limits hold: up to 5 times
-per proxy (its host and port) and up to 20 times per account in 24 hours; `error.billing` says whether it was
+task, the task fails with `TaskFailedError` code `proxy_unreachable` and the SDK does not resubmit it. Check `error.billing` (`charged` and `reason`) to see whether the failed task was
 charged. `task_proxy` is a parameter of the task, not the
 proxy of your own connection to the API; that one is set on the HTTP client
 (see [Configuration](#configuration)).
@@ -177,7 +176,7 @@ from skipcap import SkipCap
 
 with SkipCap() as client:
     solution = client.turnstile(
-        site_key="0x4AAAAAAAC3DHQFLr1GavRN",
+        site_key="1x00000000000000000000AA",
         page_url="https://example.com/signup",
     )
     token = solution.answer  # send it in the cf-turnstile-response field
@@ -212,6 +211,31 @@ with SkipCap() as client:
 `task_proxy` is your proxy, the same `TaskProxy` as for
 [reCAPTCHA v2](#recaptcha-v2).
 
+### AWS WAF
+
+`website_url` and `task_proxy` are required. Optional challenge parameters
+(`key`, `iv` and `context`) must all be provided together or all omitted; when
+set, a failed task is never retried as a new task (transport retries for the
+initial request reuse the same `Idempotency-Key` so at most one task is
+created). `challenge_script`, `captcha_script` and `user_agent` are optional.
+Unlike Turnstile, `user_agent` is applied when obtaining the token; use
+`solution.user_agent` for the effective User-Agent.
+
+```python
+from skipcap import SkipCap, TaskProxy
+
+proxy = TaskProxy(
+    type="http", host="203.0.113.7", port=8080, login="user", password="pass"
+)
+with SkipCap() as client:
+    solution = client.aws_waf(
+        website_url="https://example.com/",
+        task_proxy=proxy,
+    )
+    token = solution.answer
+    user_agent = solution.user_agent
+```
+
 ### Any task with `solve()`
 
 The methods above build a task and call `solve()`. You can build the task
@@ -229,7 +253,8 @@ with SkipCap() as client:
 ```
 
 The task classes are `ImageTask`, `TextTask`, `GridTask`, `RecaptchaV2Task`,
-`RecaptchaV3Task` and `TurnstileTask`, with the same fields as the methods.
+`RecaptchaV3Task`, `TurnstileTask` and `AwsWafTask`, with the same fields as
+the methods.
 
 ## How waiting works
 
@@ -268,7 +293,7 @@ from skipcap import SkipCap, TurnstileTask
 with SkipCap() as client:
     task_id = client.submit(
         TurnstileTask(
-            site_key="0x4AAAAAAAC3DHQFLr1GavRN",
+            site_key="1x00000000000000000000AA",
             page_url="https://example.com/signup",
         )
     )
@@ -483,7 +508,7 @@ seconds and must be finite; timeouts must be above 0.
 | `long_request` | 75 | a request that waits for the answer (`solve`, `result` with `wait`); keep it at 65–75, at least 10 |
 | `request` | 30 | every other request |
 | `image_deadline` | 70 | `solve()` of `image`, `text` and `grid` |
-| `token_deadline` | 300 | `solve()` of reCAPTCHA and Turnstile, and `wait()` without `interval` |
+| `token_deadline` | 300 | `solve()` of reCAPTCHA, Turnstile and AWS WAF, and `wait()` without `interval` |
 | `poll_deadline` | 180 | `wait()` with `interval` |
 
 Change them for one client with `Timeouts(...)`, for one call with `deadline=`,

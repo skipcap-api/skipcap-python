@@ -5,6 +5,7 @@ from ._client import AsyncSkipCap, SkipCap
 from ._flow import ReportResult
 from ._models import Balance, Billing, Solution, Timeouts
 from ._tasks import (
+    AwsWafTask,
     GridTask,
     ImageTask,
     RecaptchaV2Task,
@@ -38,6 +39,7 @@ __all__ = [
     "APIError",
     "AsyncSkipCap",
     "AuthenticationError",
+    "AwsWafTask",
     "Balance",
     "Billing",
     "DeadlineExceededError",

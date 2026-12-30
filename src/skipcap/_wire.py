@@ -114,7 +114,23 @@ def code_of(reply: Reply) -> str | None:
     return error_code(decode(reply.content), reply.content)[0]
 
 
-def redact(value: object, secrets: tuple[str, ...]) -> object:
+SENSITIVE_CREDENTIAL_FIELDS = frozenset(
+    {
+        "password",
+        "proxy_password",
+        "proxypassword",
+        "login",
+        "proxy_login",
+        "proxylogin",
+    }
+)
+
+
+def redact(
+    value: object,
+    secrets: tuple[str, ...],
+    exact_field_secrets: frozenset[str] = frozenset(),
+) -> object:
     """A display copy of ``value`` without the secrets; task_id is kept as is."""
     if isinstance(value, str):
         for secret in secrets:
@@ -122,11 +138,22 @@ def redact(value: object, secrets: tuple[str, ...]) -> object:
         return value
     if isinstance(value, dict):
         return {
-            key: item if key == "task_id" else redact(item, secrets)
+            key: (
+                item
+                if key == "task_id"
+                else (
+                    REDACTED
+                    if isinstance(key, str)
+                    and key.lower() in SENSITIVE_CREDENTIAL_FIELDS
+                    and isinstance(item, str)
+                    and item in exact_field_secrets
+                    else redact(item, secrets, exact_field_secrets)
+                )
+            )
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [redact(item, secrets) for item in value]
+        return [redact(item, secrets, exact_field_secrets) for item in value]
     return value
 
 
@@ -162,8 +189,10 @@ def api_error(
         stored = reply.content.decode("utf-8", "replace")
     elif message == UNEXPECTED and 200 <= reply.status < 300 and isinstance(body, dict):
         stored = {key: value for key, value in body.items() if key != "answer"}
-    # A short value would also match ordinary text, so it is not replaced.
+    # Free-text replacement keeps MIN_SECRET_LENGTH so short words never garble prose,
+    # while explicit JSON credential fields redact exact matches of any length.
     secrets = tuple(s for s in settings.secrets if len(s) >= MIN_SECRET_LENGTH)
+    exact_field_secrets = frozenset(s for s in settings.secrets if s)
     return error_kind(reply.status, code)(
         cast(
             str,
@@ -172,7 +201,7 @@ def api_error(
         status=reply.status,
         code=code,
         request_id=reply.headers.get("x-request-id"),
-        body=redact(stored, secrets),
+        body=redact(stored, secrets, exact_field_secrets),
     )
 
 

@@ -5,6 +5,7 @@ from typing import Generic, TypeVar
 
 from ._models import Solution
 from ._tasks import (
+    AwsWafTask,
     GridTask,
     ImageTask,
     RecaptchaV2Task,
@@ -181,6 +182,36 @@ class _TaskMethods(ABC, Generic[_R]):
             page_data=page_data,
             user_agent=user_agent,
             task_proxy=task_proxy,
+        )
+        return self.solve(
+            task, deadline=deadline, attempts=attempts, idempotency_key=idempotency_key
+        )
+
+    def aws_waf(
+        self,
+        *,
+        website_url: str,
+        task_proxy: TaskProxy,
+        key: str | None = None,
+        iv: str | None = None,
+        context: str | None = None,
+        challenge_script: str | None = None,
+        captcha_script: str | None = None,
+        user_agent: str | None = None,
+        deadline: float | None = None,
+        attempts: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> _R:
+        """Get an AWS WAF token. See :class:`AwsWafTask`."""
+        task = AwsWafTask(
+            website_url=website_url,
+            task_proxy=task_proxy,
+            key=key,
+            iv=iv,
+            context=context,
+            challenge_script=challenge_script,
+            captcha_script=captcha_script,
+            user_agent=user_agent,
         )
         return self.solve(
             task, deadline=deadline, attempts=attempts, idempotency_key=idempotency_key

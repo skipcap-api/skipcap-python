@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0
+
+AWS WAF support and security hardening.
+
+- Add `AwsWafTask`, `SkipCap.aws_waf()` and `AsyncSkipCap.aws_waf()` for AWS
+  WAF (`type: "aws_waf"`), with required `website_url` and `task_proxy`,
+  optional `key`/`iv`/`context` (all-or-nothing, single-attempt when set),
+  `challenge_script`, `captcha_script`, and `user_agent` (applied when
+  obtaining the token).
+- Add `codes.AWS_WAF_NOT_CONFIGURED` (`aws_waf_not_configured`) and
+  `codes.INVALID_PARAMS` (`invalid_params`).
+- Redact structured JSON credential fields (`password`, `proxy_password`,
+  `login`, etc.) in error messages regardless of secret length.
+
 ## 0.1.1
 
 Contract alignment and reliability fixes.
