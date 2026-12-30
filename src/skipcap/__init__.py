@@ -7,6 +7,8 @@ from ._models import Balance, Billing, Solution, Timeouts
 from ._tasks import (
     AwsWafTask,
     GridTask,
+    HCaptchaEnterprisePayload,
+    HCaptchaTask,
     ImageTask,
     RecaptchaV2Task,
     RecaptchaV3Task,
@@ -44,6 +46,8 @@ __all__ = [
     "Billing",
     "DeadlineExceededError",
     "GridTask",
+    "HCaptchaEnterprisePayload",
+    "HCaptchaTask",
     "ImageTask",
     "InsufficientBalanceError",
     "InvalidRequestError",

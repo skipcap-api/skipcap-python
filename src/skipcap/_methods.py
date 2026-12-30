@@ -7,6 +7,8 @@ from ._models import Solution
 from ._tasks import (
     AwsWafTask,
     GridTask,
+    HCaptchaEnterprisePayload,
+    HCaptchaTask,
     ImageTask,
     RecaptchaV2Task,
     RecaptchaV3Task,
@@ -212,6 +214,36 @@ class _TaskMethods(ABC, Generic[_R]):
             challenge_script=challenge_script,
             captcha_script=captcha_script,
             user_agent=user_agent,
+        )
+        return self.solve(
+            task, deadline=deadline, attempts=attempts, idempotency_key=idempotency_key
+        )
+
+    def hcaptcha(
+        self,
+        *,
+        site_key: str,
+        website_url: str,
+        task_proxy: TaskProxy | None = None,
+        is_invisible: bool | None = None,
+        enterprise_payload: HCaptchaEnterprisePayload | None = None,
+        domain: str | None = None,
+        user_agent: str | None = None,
+        fallback_to_actual_ua: bool | None = None,
+        deadline: float | None = None,
+        attempts: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> _R:
+        """Get an hCaptcha token. See :class:`HCaptchaTask`."""
+        task = HCaptchaTask(
+            site_key=site_key,
+            website_url=website_url,
+            task_proxy=task_proxy,
+            is_invisible=is_invisible,
+            enterprise_payload=enterprise_payload,
+            domain=domain,
+            user_agent=user_agent,
+            fallback_to_actual_ua=fallback_to_actual_ua,
         )
         return self.solve(
             task, deadline=deadline, attempts=attempts, idempotency_key=idempotency_key

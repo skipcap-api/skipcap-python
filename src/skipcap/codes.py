@@ -69,6 +69,7 @@ SOLVER_NOT_CONFIGURED: Final = "solver_not_configured"
 RECAPTCHA_NOT_CONFIGURED: Final = "recaptcha_not_configured"
 TURNSTILE_NOT_CONFIGURED: Final = "turnstile_not_configured"
 AWS_WAF_NOT_CONFIGURED: Final = "aws_waf_not_configured"
+HCAPTCHA_NOT_CONFIGURED: Final = "hcaptcha_not_configured"
 ERROR_NO_SLOT_AVAILABLE: Final = "ERROR_NO_SLOT_AVAILABLE"
 ERROR_INTERNAL_ERROR: Final = "ERROR_INTERNAL_ERROR"
 

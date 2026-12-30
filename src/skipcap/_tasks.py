@@ -415,3 +415,90 @@ class AwsWafTask(Task):
                 user_agent=_trimmed_optional("user_agent", self.user_agent),
             ),
         )
+
+
+@dataclass(frozen=True, kw_only=True)
+class HCaptchaEnterprisePayload:
+    """Optional hCaptcha Enterprise payload.
+
+    Passing an instance in :class:`HCaptchaTask` enables Enterprise mode;
+    ``rqdata`` is optional and is omitted from ``repr``.
+    """
+
+    rqdata: str | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        _trimmed_optional("rqdata", self.rqdata)
+
+    def _body(self) -> Body:
+        return _compact(rqdata=_trimmed_optional("rqdata", self.rqdata))
+
+
+@dataclass(frozen=True, kw_only=True)
+class HCaptchaTask(Task):
+    """hCaptcha: a token for a standard, invisible or Enterprise widget.
+
+    ``site_key`` (a UUID) and ``website_url`` are required; hash fragments in
+    ``website_url`` are ignored by the API. ``task_proxy`` is optional: without
+    it the token is obtained directly; passing one is recommended for
+    Enterprise ``rqdata`` tasks. ``enterprise_payload`` enables Enterprise
+    mode. ``user_agent`` is applied when obtaining the token; use
+    ``solution.user_agent`` for the effective User-Agent.
+    """
+
+    site_key: str
+    website_url: str
+    task_proxy: TaskProxy | None = None
+    is_invisible: bool | None = None
+    enterprise_payload: HCaptchaEnterprisePayload | None = None
+    domain: str | None = None
+    user_agent: str | None = None
+    fallback_to_actual_ua: bool | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.site_key, str):
+            raise TypeError("site_key must be a str")
+        if not self.site_key.strip():
+            raise ValueError("site_key must not be empty")
+        if not isinstance(self.website_url, str):
+            raise TypeError("website_url must be a str")
+        if not self.website_url.strip():
+            raise ValueError("website_url must not be empty")
+        _check_proxy(self.task_proxy)
+        if self.is_invisible is not None and not isinstance(self.is_invisible, bool):
+            raise TypeError("is_invisible must be a bool")
+        if self.enterprise_payload is not None and not isinstance(
+            self.enterprise_payload, HCaptchaEnterprisePayload
+        ):
+            raise TypeError(
+                "enterprise_payload must be an HCaptchaEnterprisePayload"
+            )
+        _trimmed_optional("domain", self.domain)
+        _trimmed_optional("user_agent", self.user_agent)
+        if self.fallback_to_actual_ua is not None and not isinstance(
+            self.fallback_to_actual_ua, bool
+        ):
+            raise TypeError("fallback_to_actual_ua must be a bool")
+
+    @property
+    def _secrets(self) -> tuple[str, ...]:
+        return self.task_proxy._secrets if self.task_proxy else ()
+
+    def _body(self) -> Body:
+        options: Body = _compact(
+            proxy=self.task_proxy._body() if self.task_proxy else None,
+            is_invisible=self.is_invisible,
+            domain=_trimmed_optional("domain", self.domain),
+            user_agent=_trimmed_optional("user_agent", self.user_agent),
+            fallback_to_actual_ua=self.fallback_to_actual_ua,
+        )
+        if self.enterprise_payload is not None:
+            options["enterprise_payload"] = self.enterprise_payload._body()
+        return _with_options(
+            {
+                "type": "hcaptcha",
+                "site_key": self.site_key.strip(),
+                "website_url": self.website_url.strip(),
+            },
+            options,
+        )

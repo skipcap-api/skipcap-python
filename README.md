@@ -2,7 +2,7 @@
 
 The official Python client for the [SkipCap](https://skipcap.io) CAPTCHA solving
 API: image and text CAPTCHAs, grids, reCAPTCHA v2 and v3 (including
-Enterprise), Cloudflare Turnstile and AWS WAF, in one call each.
+Enterprise), Cloudflare Turnstile, AWS WAF and hCaptcha, in one call each.
 
 - One method call per CAPTCHA. You get the answer as soon as it is ready,
   without writing a polling loop.
@@ -38,7 +38,8 @@ Every method returns a `Solution`:
 | `task_id` | ID of the task, for `report()` and support |
 | `answer` | the text, the grid tiles or the token |
 | `solve_time_ms` | how long solving took, when known |
-| `user_agent` | Turnstile and AWS WAF: the User-Agent to send the token with |
+| `user_agent` | Turnstile, AWS WAF and hCaptcha: the User-Agent to send the token with |
+| `resp_key` | hCaptcha Enterprise: optional response key returned alongside the token, or `None` |
 | `request_id` | ID of the API response; quote it when you contact support |
 | `metadata` | every other detail the API returned |
 | `billing` | whether the task was charged: a `Billing` with `charged` and `reason`; `None` when the API did not say |
@@ -236,6 +237,40 @@ with SkipCap() as client:
     user_agent = solution.user_agent
 ```
 
+### hCaptcha
+
+`site_key` (a UUID) and `website_url` are required; hash fragments in
+`website_url` are ignored by the API. `task_proxy` is optional: without it the
+token is obtained directly; passing one is recommended for Enterprise `rqdata`
+tasks. Set `is_invisible=True` for invisible widgets. Pass an
+`HCaptchaEnterprisePayload` as `enterprise_payload` to enable Enterprise mode
+(`rqdata` is optional). `domain`, `user_agent` (applied when obtaining the
+token) and `fallback_to_actual_ua` (defaults to `True` on the API) are
+optional. Use `solution.user_agent` for the effective User-Agent and
+`solution.resp_key` for the optional Enterprise response key.
+
+```python
+from skipcap import HCaptchaEnterprisePayload, SkipCap, TaskProxy
+
+proxy = TaskProxy(
+    type="http", host="203.0.113.7", port=8080, login="user", password="pass"
+)
+with SkipCap() as client:
+    solution = client.hcaptcha(
+        site_key="10000000-ffff-ffff-ffff-000000000001",
+        website_url="https://example.com/register",
+        is_invisible=True,
+        enterprise_payload=HCaptchaEnterprisePayload(rqdata="rqdata-value"),
+        domain="hcaptcha.com",
+        user_agent="Mozilla/5.0",
+        fallback_to_actual_ua=False,
+        task_proxy=proxy,
+    )
+    token = solution.answer
+    user_agent = solution.user_agent
+    resp_key = solution.resp_key
+```
+
 ### Any task with `solve()`
 
 The methods above build a task and call `solve()`. You can build the task
@@ -253,8 +288,8 @@ with SkipCap() as client:
 ```
 
 The task classes are `ImageTask`, `TextTask`, `GridTask`, `RecaptchaV2Task`,
-`RecaptchaV3Task`, `TurnstileTask` and `AwsWafTask`, with the same fields as
-the methods.
+`RecaptchaV3Task`, `TurnstileTask`, `AwsWafTask` and `HCaptchaTask`, with the
+same fields as the methods.
 
 ## How waiting works
 
@@ -264,7 +299,7 @@ waiting for the same task, and returns as soon as the answer is ready. It never
 sends a second task while waiting.
 
 The wait ends with the deadline of the call: 70 seconds for `image`, `text` and
-`grid`, 300 seconds for reCAPTCHA and Turnstile. Then `DeadlineExceededError`
+`grid`, 300 seconds for reCAPTCHA, Turnstile, AWS WAF and hCaptcha. Then `DeadlineExceededError`
 is raised. Set your own with `deadline=` on any call:
 
 ```python
@@ -508,7 +543,7 @@ seconds and must be finite; timeouts must be above 0.
 | `long_request` | 75 | a request that waits for the answer (`solve`, `result` with `wait`); keep it at 65–75, at least 10 |
 | `request` | 30 | every other request |
 | `image_deadline` | 70 | `solve()` of `image`, `text` and `grid` |
-| `token_deadline` | 300 | `solve()` of reCAPTCHA, Turnstile and AWS WAF, and `wait()` without `interval` |
+| `token_deadline` | 300 | `solve()` of reCAPTCHA, Turnstile, AWS WAF and hCaptcha, and `wait()` without `interval` |
 | `poll_deadline` | 180 | `wait()` with `interval` |
 
 Change them for one client with `Timeouts(...)`, for one call with `deadline=`,

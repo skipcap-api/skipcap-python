@@ -134,6 +134,7 @@ def _task_state(
     if status == "completed" and isinstance(body.get("answer"), str):
         solve_time_ms = metadata.get("solve_time_ms")
         user_agent = metadata.get("user_agent")
+        resp_key = metadata.get("resp_key")
         return task_id, Solution(
             task_id=task_id,
             answer=cast(str, body["answer"]),
@@ -147,6 +148,7 @@ def _task_state(
             request_id=reply.headers.get("x-request-id"),
             metadata=metadata,
             billing=wire.billing(body.get("billing")),
+            resp_key=resp_key if isinstance(resp_key, str) else None,
         )
     error = wire.fields(body.get("error"))
     code = error.get("code")

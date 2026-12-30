@@ -19,6 +19,7 @@ ANSWERS = {
     "recaptcha_v3": "03AFcWeA-token",
     "turnstile": "0.turnstile-token",
     "aws_waf": "aws-waf-token",
+    "hcaptcha": "P1_hcaptcha-token",
 }
 
 

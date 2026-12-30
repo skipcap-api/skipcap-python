@@ -64,12 +64,13 @@ class Solution:
     """The answer of a solved task.
 
     ``answer`` is the text for ``image`` and ``text``, the tiles such as
-    ``click:1/4/7`` for ``grid``, and the token for reCAPTCHA, Turnstile and
-    AWS WAF.
-    ``user_agent`` comes with Turnstile and AWS WAF: use the same User-Agent
-    when you send the token. ``request_id`` identifies the API response; quote
-    it when you contact support. ``metadata`` holds every detail the API
-    returned.
+    ``click:1/4/7`` for ``grid``, and the token for reCAPTCHA, Turnstile,
+    AWS WAF and hCaptcha.
+    ``user_agent`` comes with Turnstile, AWS WAF and hCaptcha: use the same
+    User-Agent when you send the token. ``resp_key`` is the optional hCaptcha
+    Enterprise response key returned alongside the token. ``request_id``
+    identifies the API response; quote it when you contact support.
+    ``metadata`` holds every detail the API returned.
     ``billing`` says whether the task was charged; it is ``None`` when the API
     did not say.
     """
@@ -81,6 +82,7 @@ class Solution:
     request_id: str | None
     metadata: Mapping[str, object] = field(repr=False)
     billing: Billing | None = None
+    resp_key: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -107,8 +109,8 @@ class Timeouts:
     image_deadline: float = 70.0
     """``solve()`` of ``image``, ``text`` and ``grid`` tasks."""
     token_deadline: float = 300.0
-    """``solve()`` of ``recaptcha_v2``, ``recaptcha_v3``, ``turnstile`` and
-    ``aws_waf`` tasks, and ``wait()`` without ``interval``."""
+    """``solve()`` of ``recaptcha_v2``, ``recaptcha_v3``, ``turnstile``,
+    ``aws_waf`` and ``hcaptcha`` tasks, and ``wait()`` without ``interval``."""
     poll_deadline: float = 180.0
     """``wait()`` with ``interval``."""
 
