@@ -2,7 +2,7 @@
 
 The official Python client for the [SkipCap](https://skipcap.io) CAPTCHA solving
 API: image and text CAPTCHAs, grids, reCAPTCHA v2 and v3 (including
-Enterprise), Cloudflare Turnstile, AWS WAF and hCaptcha, in one call each.
+Enterprise), Cloudflare Turnstile, AWS WAF, hCaptcha and Akamai Web, in one call each.
 
 - One method call per CAPTCHA. You get the answer as soon as it is ready,
   without writing a polling loop.
@@ -271,6 +271,31 @@ with SkipCap() as client:
     resp_key = solution.resp_key
 ```
 
+### Akamai Web
+
+Pass `page_url`, `user_agent`, `accept_language`, `cookies` and
+`material` (`AkamaiMaterial`). When `material.context` or
+`material.sec_cpt_challenge` is set, a failed task is not sent again
+automatically.
+
+```python
+from skipcap import AkamaiMaterial, SkipCap
+
+with SkipCap() as client:
+    solution = client.akamai_web(
+        page_url="https://example.com/",
+        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+        accept_language="en-US,en;q=0.9",
+        material=AkamaiMaterial(
+            family="sensor_v3",
+            profile="mac154",
+            script_url="https://example.com/sensor.js",
+            script="window._example = 1;",
+        ),
+    )
+    payload = solution.answer
+```
+
 ### Any task with `solve()`
 
 The methods above build a task and call `solve()`. You can build the task
@@ -288,7 +313,7 @@ with SkipCap() as client:
 ```
 
 The task classes are `ImageTask`, `TextTask`, `GridTask`, `RecaptchaV2Task`,
-`RecaptchaV3Task`, `TurnstileTask`, `AwsWafTask` and `HCaptchaTask`, with the
+`RecaptchaV3Task`, `TurnstileTask`, `AwsWafTask`, `HCaptchaTask` and `AkamaiWebTask`, with the
 same fields as the methods.
 
 ## How waiting works
@@ -299,7 +324,7 @@ waiting for the same task, and returns as soon as the answer is ready. It never
 sends a second task while waiting.
 
 The wait ends with the deadline of the call: 70 seconds for `image`, `text` and
-`grid`, 300 seconds for reCAPTCHA, Turnstile, AWS WAF and hCaptcha. Then `DeadlineExceededError`
+`grid`, 300 seconds for reCAPTCHA, Turnstile, AWS WAF, hCaptcha and Akamai Web. Then `DeadlineExceededError`
 is raised. Set your own with `deadline=` on any call:
 
 ```python
@@ -507,7 +532,7 @@ client = SkipCap(
     base_url="https://api.skipcap.io", # default: SKIPCAP_BASE_URL, then this
     timeouts=Timeouts(image_deadline=40),
     attempts=2,
-    http_client=httpx2.Client(proxy="http://proxy.internal:3128"),
+    http_client=httpx2.Client(proxy="http://proxy.example.com:3128"),
 )
 client.close()
 ```
@@ -543,7 +568,7 @@ seconds and must be finite; timeouts must be above 0.
 | `long_request` | 75 | a request that waits for the answer (`solve`, `result` with `wait`); keep it at 65–75, at least 10 |
 | `request` | 30 | every other request |
 | `image_deadline` | 70 | `solve()` of `image`, `text` and `grid` |
-| `token_deadline` | 300 | `solve()` of reCAPTCHA, Turnstile, AWS WAF and hCaptcha, and `wait()` without `interval` |
+| `token_deadline` | 300 | `solve()` of reCAPTCHA, Turnstile, AWS WAF, hCaptcha and Akamai Web, and `wait()` without `interval` |
 | `poll_deadline` | 180 | `wait()` with `interval` |
 
 Change them for one client with `Timeouts(...)`, for one call with `deadline=`,

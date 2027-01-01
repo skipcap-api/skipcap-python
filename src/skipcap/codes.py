@@ -37,6 +37,8 @@ INVALID_WAIT: Final = "invalid_wait"
 INVALID_IDEMPOTENCY_KEY: Final = "invalid_idempotency_key"
 IDEMPOTENCY_CONFLICT: Final = "idempotency_conflict"
 INVALID_REPORT_RESULT: Final = "invalid_report_result"
+MISSING_AKAMAI_PARAMS: Final = "missing_akamai_params"
+UNSUPPORTED_FLOW_FAMILY: Final = "unsupported_flow_family"
 ERROR_RECAPTCHA_PARAMS: Final = "ERROR_RECAPTCHA_PARAMS"
 ERROR_TURNSTILE_PARAMS: Final = "ERROR_TURNSTILE_PARAMS"
 
@@ -52,6 +54,12 @@ ERROR_TURNSTILE_CHALLENGE_PARAMS_REQUIRED: Final = (
 )
 TASK_NOT_COMPLETED: Final = "task_not_completed"
 REPORT_WINDOW_EXPIRED: Final = "report_window_expired"
+AKAMAI_ERROR: Final = "akamai_error"
+AKAMAI_CONTEXT_EXPIRED: Final = "akamai_context_expired"
+AKAMAI_CONTEXT_INVALID: Final = "akamai_context_invalid"
+AKAMAI_SCRIPT_UNAVAILABLE: Final = "akamai_script_unavailable"
+RUNTIME_FAILED: Final = "runtime_failed"
+SOLVER_DEADLINE_EXCEEDED: Final = "solver_deadline_exceeded"
 
 # Limits
 QUOTA_EXCEEDED: Final = "quota_exceeded"
@@ -70,6 +78,7 @@ RECAPTCHA_NOT_CONFIGURED: Final = "recaptcha_not_configured"
 TURNSTILE_NOT_CONFIGURED: Final = "turnstile_not_configured"
 AWS_WAF_NOT_CONFIGURED: Final = "aws_waf_not_configured"
 HCAPTCHA_NOT_CONFIGURED: Final = "hcaptcha_not_configured"
+AKAMAI_NOT_CONFIGURED: Final = "akamai_not_configured"
 ERROR_NO_SLOT_AVAILABLE: Final = "ERROR_NO_SLOT_AVAILABLE"
 ERROR_INTERNAL_ERROR: Final = "ERROR_INTERNAL_ERROR"
 

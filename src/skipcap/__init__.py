@@ -3,8 +3,13 @@
 from . import codes
 from ._client import AsyncSkipCap, SkipCap
 from ._flow import ReportResult
-from ._models import Balance, Billing, Solution, Timeouts
+from ._models import AkamaiFailure, Balance, Billing, Solution, Timeouts
 from ._tasks import (
+    AkamaiMaterial,
+    AkamaiScriptUnit,
+    AkamaiSecCptChallenge,
+    AkamaiWebTask,
+    AkamaiXhrOverride,
     AwsWafTask,
     GridTask,
     HCaptchaEnterprisePayload,
@@ -39,6 +44,12 @@ from .errors import TimeoutError as TimeoutError
 
 __all__ = [
     "APIError",
+    "AkamaiFailure",
+    "AkamaiMaterial",
+    "AkamaiScriptUnit",
+    "AkamaiSecCptChallenge",
+    "AkamaiWebTask",
+    "AkamaiXhrOverride",
     "AsyncSkipCap",
     "AuthenticationError",
     "AwsWafTask",

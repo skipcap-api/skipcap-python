@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+Akamai Web support.
+
+- Add `AkamaiWebTask`, `AkamaiMaterial`, `AkamaiScriptUnit`,
+  `AkamaiXhrOverride`, `AkamaiSecCptChallenge`, `SkipCap.akamai_web()`, and
+  `AsyncSkipCap.akamai_web()` for Akamai Web tasks (`type: "akamai_web"`),
+  supporting `sensor_v2`, `sensor_v3`, `sbsd`, `interstitial`, and `sec_cpt`
+  flows.
+- Add `AkamaiFailure` and `akamai_failure` on `TaskFailedError` and `APIError`,
+  plus Akamai error codes (`MISSING_AKAMAI_PARAMS`, `UNSUPPORTED_FLOW_FAMILY`,
+  `AKAMAI_NOT_CONFIGURED`, `AKAMAI_ERROR`, `AKAMAI_CONTEXT_EXPIRED`,
+  `AKAMAI_CONTEXT_INVALID`, `AKAMAI_SCRIPT_UNAVAILABLE`, `RUNTIME_FAILED`,
+  `SOLVER_DEADLINE_EXCEEDED`).
+- Keep sensitive Akamai session cookies, script sources, `xhr_overrides`,
+  `context`, and `sec_cpt` inputs out of `repr()` and error bodies.
+
 ## 0.3.0
 
 hCaptcha support.

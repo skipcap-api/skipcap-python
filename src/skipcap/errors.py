@@ -21,7 +21,7 @@ No message carries the API token, the image, the task proxy or the answer.
 
 import builtins
 
-from ._models import Billing
+from ._models import AkamaiFailure, Billing
 
 
 class SkipCapError(Exception):
@@ -54,6 +54,7 @@ class APIError(SkipCapError):
         code: str | None,
         request_id: str | None,
         body: object,
+        akamai_failure: AkamaiFailure | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -61,6 +62,7 @@ class APIError(SkipCapError):
         self.code = code
         self.request_id = request_id
         self.body = body
+        self.akamai_failure = akamai_failure
 
     def __str__(self) -> str:
         text = f"HTTP {self.status}"
@@ -115,12 +117,18 @@ class TaskFailedError(SkipCapError):
     """
 
     def __init__(
-        self, task_id: str, code: str, *, billing: Billing | None = None
+        self,
+        task_id: str,
+        code: str,
+        *,
+        billing: Billing | None = None,
+        akamai_failure: AkamaiFailure | None = None,
     ) -> None:
         super().__init__(f"task {task_id} failed: {code}")
         self.task_id = task_id
         self.code = code
         self.billing = billing
+        self.akamai_failure = akamai_failure
 
 
 class DeadlineExceededError(SkipCapError):

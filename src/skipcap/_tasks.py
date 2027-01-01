@@ -1,6 +1,7 @@
 import base64
 import os
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar, Literal, get_args
@@ -501,4 +502,324 @@ class HCaptchaTask(Task):
                 "website_url": self.website_url.strip(),
             },
             options,
+        )
+
+
+def _check_int(
+    name: str, value: object, *, minimum: int, maximum: int | None = None
+) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an int")
+    if value < minimum or (maximum is not None and value > maximum):
+        bound = (
+            f"{minimum} to {maximum}" if maximum is not None else f"{minimum} or more"
+        )
+        raise ValueError(f"{name} must be {bound}")
+    return value
+
+
+@dataclass(frozen=True, kw_only=True)
+class AkamaiScriptUnit:
+    """An inline or external Akamai script unit executed sequentially."""
+
+    src: str
+    code: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.src, str):
+            raise TypeError("script_units src must be a str")
+        if not isinstance(self.code, str) or not self.code.strip():
+            raise ValueError("script_units code must be a non-empty str")
+
+    def _body(self) -> Body:
+        return {"src": self.src.strip(), "code": self.code}
+
+
+@dataclass(frozen=True, kw_only=True)
+class AkamaiXhrOverride:
+    """A synthetic XHR or fetch response served during script execution."""
+
+    url_contains: str = field(repr=False)
+    status: int
+    body: str = field(repr=False)
+    content_type: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.url_contains, str) or not self.url_contains.strip():
+            raise ValueError("xhr_overrides url_contains must be a non-empty str")
+        _check_int("xhr_overrides status", self.status, minimum=100, maximum=599)
+        if not isinstance(self.body, str):
+            raise TypeError("xhr_overrides body must be a str")
+        _trimmed_optional("xhr_overrides content_type", self.content_type)
+
+    def _body(self) -> Body:
+        entry: Body = {
+            "url_contains": self.url_contains.strip(),
+            "status": self.status,
+            "body": self.body,
+        }
+        content_type = _trimmed_optional(
+            "xhr_overrides content_type", self.content_type
+        )
+        if content_type is not None:
+            entry["content_type"] = content_type
+        return entry
+
+
+@dataclass(frozen=True, kw_only=True)
+class AkamaiSecCptChallenge:
+    """Structured ``sec_cpt`` proof-of-work challenge parameters."""
+
+    token: str = field(repr=False)
+    timestamp: int
+    nonce: str = field(repr=False)
+    difficulty: int
+    count: int
+    timeout_ms: int | None = None
+    duration_sec: int | None = None
+    cpu: bool | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.token, str) or not self.token.strip():
+            raise ValueError("sec_cpt_challenge token must be a non-empty str")
+        _check_int("sec_cpt_challenge timestamp", self.timestamp, minimum=1)
+        if not isinstance(self.nonce, str) or not self.nonce.strip():
+            raise ValueError("sec_cpt_challenge nonce must be a non-empty str")
+        _check_int(
+            "sec_cpt_challenge difficulty", self.difficulty, minimum=1, maximum=50000
+        )
+        _check_int("sec_cpt_challenge count", self.count, minimum=1, maximum=4)
+        if self.timeout_ms is not None:
+            _check_int(
+                "sec_cpt_challenge timeout_ms", self.timeout_ms, minimum=0, maximum=5000
+            )
+        if self.duration_sec is not None:
+            _check_int(
+                "sec_cpt_challenge duration_sec",
+                self.duration_sec,
+                minimum=0,
+                maximum=30,
+            )
+        if self.cpu is not None and not isinstance(self.cpu, bool):
+            raise TypeError("sec_cpt_challenge cpu must be a bool")
+
+    def _body(self) -> Body:
+        return _compact(
+            token=self.token.strip(),
+            timestamp=self.timestamp,
+            nonce=self.nonce.strip(),
+            difficulty=self.difficulty,
+            count=self.count,
+            timeout_ms=self.timeout_ms,
+            duration_sec=self.duration_sec,
+            cpu=self.cpu,
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class AkamaiMaterial:
+    """Challenge inputs supplied by your client for Akamai Web tasks.
+
+    ``abck``, ``bmsz``, ``sbsd_o`` and ``uuid`` distinguish ``None`` (omitted)
+    from ``""`` (sent as an empty string to signal removal).
+    """
+
+    family: str
+    profile: str | None = None
+    script_url: str | None = None
+    client_ip: str | None = None
+    abck: str | None = field(default=None, repr=False)
+    bmsz: str | None = field(default=None, repr=False)
+    sbsd_o: str | None = field(default=None, repr=False)
+    uuid: str | None = field(default=None, repr=False)
+    script: str | None = field(default=None, repr=False)
+    script_hash: str | None = None
+    context: str | None = field(default=None, repr=False)
+    script_units: tuple[AkamaiScriptUnit, ...] | list[AkamaiScriptUnit] | None = field(
+        default=None, repr=False
+    )
+    xhr_overrides: tuple[AkamaiXhrOverride, ...] | list[AkamaiXhrOverride] | None = (
+        field(default=None, repr=False)
+    )
+    sec_cpt_challenge: AkamaiSecCptChallenge | None = field(default=None, repr=False)
+    sec_cpt_cookie: str | None = field(default=None, repr=False)
+    timer_ticks: int | None = None
+    mouse_rounds: int | None = None
+    interaction_rounds: int | None = None
+    capture_aux_xhr: bool | None = None
+    emit_judge_probe: bool | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.family, str) or not self.family.strip():
+            raise ValueError("material.family must be a non-empty str")
+        for field_name in ("profile", "script_url", "client_ip", "script_hash"):
+            _trimmed_optional(field_name, getattr(self, field_name))
+        for field_name in (
+            "abck",
+            "bmsz",
+            "sbsd_o",
+            "uuid",
+            "script",
+            "context",
+            "sec_cpt_cookie",
+        ):
+            value = getattr(self, field_name)
+            if value is not None and not isinstance(value, str):
+                raise TypeError(f"{field_name} must be a str")
+        if self.script_units is not None:
+            units = list(self.script_units)
+            if len(units) > 32:
+                raise ValueError("script_units allows at most 32 items")
+            for unit in units:
+                if not isinstance(unit, AkamaiScriptUnit):
+                    raise TypeError("script_units entries must be AkamaiScriptUnit")
+        if self.xhr_overrides is not None:
+            overrides = list(self.xhr_overrides)
+            if len(overrides) > 32:
+                raise ValueError("xhr_overrides allows at most 32 items")
+            for override in overrides:
+                if not isinstance(override, AkamaiXhrOverride):
+                    raise TypeError("xhr_overrides entries must be AkamaiXhrOverride")
+        if self.sec_cpt_challenge is not None and not isinstance(
+            self.sec_cpt_challenge, AkamaiSecCptChallenge
+        ):
+            raise TypeError("sec_cpt_challenge must be an AkamaiSecCptChallenge")
+        for counter_name in ("timer_ticks", "mouse_rounds", "interaction_rounds"):
+            counter = getattr(self, counter_name)
+            if counter is not None:
+                _check_int(counter_name, counter, minimum=0)
+        for flag_name in ("capture_aux_xhr", "emit_judge_probe"):
+            flag = getattr(self, flag_name)
+            if flag is not None and not isinstance(flag, bool):
+                raise TypeError(f"{flag_name} must be a bool")
+        if self.family.strip() == "sec_cpt":
+            if self.sec_cpt_challenge is None or not (
+                self.sec_cpt_cookie and self.sec_cpt_cookie.strip()
+            ):
+                raise ValueError(
+                    "sec_cpt requires sec_cpt_challenge and sec_cpt_cookie"
+                )
+
+    @property
+    def _secrets(self) -> tuple[str, ...]:
+        secrets: list[str] = []
+        for val in (self.abck, self.bmsz, self.sbsd_o, self.uuid):
+            if val:
+                secrets.append(val)
+        for val in (self.context, self.sec_cpt_cookie):
+            if val:
+                secrets.append(val)
+                stripped = val.strip()
+                if stripped and stripped != val:
+                    secrets.append(stripped)
+        if self.sec_cpt_challenge is not None:
+            for val in (
+                self.sec_cpt_challenge.token,
+                self.sec_cpt_challenge.nonce,
+            ):
+                if val:
+                    secrets.append(val)
+                    stripped = val.strip()
+                    if stripped and stripped != val:
+                        secrets.append(stripped)
+        if self.xhr_overrides is not None:
+            for ov in self.xhr_overrides:
+                if ov.url_contains:
+                    secrets.append(ov.url_contains)
+                    stripped = ov.url_contains.strip()
+                    if stripped and stripped != ov.url_contains:
+                        secrets.append(stripped)
+        return tuple(secrets)
+
+    def _body(self) -> Body:
+        return _compact(
+            family=self.family.strip(),
+            profile=_trimmed_optional("profile", self.profile),
+            script_url=_trimmed_optional("script_url", self.script_url),
+            client_ip=_trimmed_optional("client_ip", self.client_ip),
+            abck=self.abck,
+            bmsz=self.bmsz,
+            sbsd_o=self.sbsd_o,
+            uuid=self.uuid,
+            script=self.script,
+            script_hash=_trimmed_optional("script_hash", self.script_hash),
+            context=_trimmed_optional("context", self.context),
+            script_units=[u._body() for u in self.script_units]
+            if self.script_units
+            else None,
+            xhr_overrides=[o._body() for o in self.xhr_overrides]
+            if self.xhr_overrides
+            else None,
+            sec_cpt_challenge=self.sec_cpt_challenge._body()
+            if self.sec_cpt_challenge is not None
+            else None,
+            sec_cpt_cookie=_trimmed_optional("sec_cpt_cookie", self.sec_cpt_cookie),
+            timer_ticks=self.timer_ticks,
+            mouse_rounds=self.mouse_rounds,
+            interaction_rounds=self.interaction_rounds,
+            capture_aux_xhr=self.capture_aux_xhr,
+            emit_judge_probe=self.emit_judge_probe,
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class AkamaiWebTask(Task):
+    """Akamai Web payload generation (``sensor_v2``, ``sensor_v3``, ``sbsd``,
+    ``interstitial``, or ``sec_cpt``).
+
+    When ``material.context`` or ``material.sec_cpt_challenge`` is set, a
+    failed task is not automatically sent a second time.
+    """
+
+    material: AkamaiMaterial
+    page_url: str = ""
+    user_agent: str | None = None
+    accept_language: str | None = None
+    cookies: Mapping[str, str] | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.material, AkamaiMaterial):
+            raise TypeError("material must be an AkamaiMaterial")
+        if not isinstance(self.page_url, str):
+            raise TypeError("page_url must be a str")
+        if self.material.family.strip() != "sec_cpt" and not self.page_url.strip():
+            raise ValueError("page_url must not be empty")
+        _trimmed_optional("user_agent", self.user_agent)
+        _trimmed_optional("accept_language", self.accept_language)
+        if self.cookies is not None:
+            if not isinstance(self.cookies, Mapping):
+                raise TypeError("cookies must be a mapping")
+            for key, value in self.cookies.items():
+                if not isinstance(key, str) or not isinstance(value, str):
+                    raise TypeError("cookies keys and values must be str")
+
+    @property
+    def _resendable(self) -> bool:
+        return (
+            not (self.material.context and self.material.context.strip())
+            and self.material.sec_cpt_challenge is None
+        )
+
+    @property
+    def _secrets(self) -> tuple[str, ...]:
+        cookie_values = (
+            tuple(v for v in self.cookies.values() if v)
+            if self.cookies is not None
+            else ()
+        )
+        return (*cookie_values, *self.material._secrets)
+
+    def _body(self) -> Body:
+        cookies: dict[str, str] | None = None
+        if self.cookies:
+            filtered = {k.strip(): v for k, v in self.cookies.items() if k.strip()}
+            if filtered:
+                cookies = filtered
+        return _compact(
+            type="akamai_web",
+            page_url=self.page_url.strip() or None,
+            user_agent=_trimmed_optional("user_agent", self.user_agent),
+            accept_language=_trimmed_optional("accept_language", self.accept_language),
+            cookies=cookies,
+            material=self.material._body(),
         )

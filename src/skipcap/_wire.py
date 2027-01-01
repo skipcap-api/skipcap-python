@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from . import codes, errors
-from ._models import Billing, Timeouts
+from ._models import AkamaiFailure, Billing, Timeouts
 from ._tasks import Body
 
 MAX_RETRY_AFTER = 120.0
@@ -84,14 +84,60 @@ def fields(value: object) -> Mapping[str, object]:
     return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
-def billing(value: object) -> Billing | None:
-    """The billing of a finished task; None when it is missing or malformed."""
+def billing(value: object, secrets: tuple[str, ...] = ()) -> Billing | None:
+    """Billing of a finished task; None when missing or malformed."""
     data = fields(value)
     charged = data.get("charged")
     if not isinstance(charged, bool):
         return None
     reason = data.get("reason")
-    return Billing(charged=charged, reason=reason if isinstance(reason, str) else None)
+    return Billing(
+        charged=charged,
+        reason=redact_text(reason, secrets) if isinstance(reason, str) else None,
+    )
+
+
+def _ordered_secrets(secrets: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(sorted(dict.fromkeys(secrets), key=lambda s: (-len(s), s)))
+
+
+def secret_tokens(settings: Settings) -> tuple[str, ...]:
+    """Free-text secret substrings filtered by MIN_SECRET_LENGTH, longest first."""
+    return _ordered_secrets(
+        tuple(s for s in settings.secrets if len(s) >= MIN_SECRET_LENGTH)
+    )
+
+
+def exact_secret_tokens(settings: Settings) -> frozenset[str]:
+    """Non-empty credential values redacted under explicit credential JSON keys."""
+    return frozenset(s for s in settings.secrets if s)
+
+
+def redact_text(value: str, secrets: tuple[str, ...]) -> str:
+    for secret in _ordered_secrets(secrets):
+        value = value.replace(secret, REDACTED)
+    return value
+
+
+def akamai_failure(
+    value: object, secrets: tuple[str, ...] = ()
+) -> AkamaiFailure | None:
+    """Structured failure details for Akamai tasks; None when absent or malformed."""
+    data = fields(value)
+    code = data.get("code")
+    disposition = data.get("disposition")
+    retryable = data.get("retryable")
+    if (
+        not isinstance(code, str)
+        or not isinstance(disposition, str)
+        or not isinstance(retryable, bool)
+    ):
+        return None
+    return AkamaiFailure(
+        code=redact_text(code, secrets),
+        disposition=redact_text(disposition, secrets),
+        retryable=retryable,
+    )
 
 
 def error_code(body: object, content: bytes) -> tuple[str | None, str]:
@@ -126,12 +172,11 @@ SENSITIVE_CREDENTIAL_FIELDS = frozenset(
 )
 
 
-def redact(
+def _redact_ordered(
     value: object,
     secrets: tuple[str, ...],
-    exact_field_secrets: frozenset[str] = frozenset(),
+    exact_field_secrets: frozenset[str],
 ) -> object:
-    """A display copy of ``value`` without the secrets; task_id is kept as is."""
     if isinstance(value, str):
         for secret in secrets:
             value = value.replace(secret, REDACTED)
@@ -147,14 +192,23 @@ def redact(
                     and key.lower() in SENSITIVE_CREDENTIAL_FIELDS
                     and isinstance(item, str)
                     and item in exact_field_secrets
-                    else redact(item, secrets, exact_field_secrets)
+                    else _redact_ordered(item, secrets, exact_field_secrets)
                 )
             )
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [redact(item, secrets, exact_field_secrets) for item in value]
+        return [_redact_ordered(item, secrets, exact_field_secrets) for item in value]
     return value
+
+
+def redact(
+    value: object,
+    secrets: tuple[str, ...],
+    exact_field_secrets: frozenset[str] = frozenset(),
+) -> object:
+    """A display copy of ``value`` without the secrets; task_id is kept as is."""
+    return _redact_ordered(value, _ordered_secrets(secrets), exact_field_secrets)
 
 
 def error_kind(status: int, code: str | None) -> type[errors.APIError]:
@@ -191,17 +245,18 @@ def api_error(
         stored = {key: value for key, value in body.items() if key != "answer"}
     # Free-text replacement keeps MIN_SECRET_LENGTH so short words never garble prose,
     # while explicit JSON credential fields redact exact matches of any length.
-    secrets = tuple(s for s in settings.secrets if len(s) >= MIN_SECRET_LENGTH)
-    exact_field_secrets = frozenset(s for s in settings.secrets if s)
+    secrets = secret_tokens(settings)
+    exact_field_secrets = exact_secret_tokens(settings)
+    redacted_body = redact(stored, secrets, exact_field_secrets)
+    error_obj = fields(fields(redacted_body).get("error"))
+    req_id = reply.headers.get("x-request-id")
     return error_kind(reply.status, code)(
-        cast(
-            str,
-            redact(message or server_message or "the API returned an error", secrets),
-        ),
+        redact_text(message or server_message or "the API returned an error", secrets),
         status=reply.status,
-        code=code,
-        request_id=reply.headers.get("x-request-id"),
-        body=redact(stored, secrets, exact_field_secrets),
+        code=redact_text(code, secrets) if code is not None else None,
+        request_id=redact_text(req_id, secrets) if req_id is not None else None,
+        body=redacted_body,
+        akamai_failure=akamai_failure(error_obj.get("akamai_failure"), secrets),
     )
 
 

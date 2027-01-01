@@ -20,6 +20,7 @@ ANSWERS = {
     "turnstile": "0.turnstile-token",
     "aws_waf": "aws-waf-token",
     "hcaptcha": "P1_hcaptcha-token",
+    "akamai_web": '{"payload":"v1_sample"}',
 }
 
 

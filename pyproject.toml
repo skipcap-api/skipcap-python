@@ -15,7 +15,7 @@ dependencies = [
     "httpx2>=2.12,<3",
     "anyio>=4.10",
 ]
-keywords = ["captcha", "recaptcha", "turnstile", "aws-waf", "hcaptcha", "skipcap"]
+keywords = ["captcha", "recaptcha", "turnstile", "aws-waf", "hcaptcha", "akamai", "skipcap"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

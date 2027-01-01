@@ -7,7 +7,7 @@ are written once for SkipCap and AsyncSkipCap.
 
 import re
 import uuid
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import replace
 from typing import Literal, TypeAlias, TypeVar, cast
 
@@ -34,6 +34,8 @@ RESEND_CODES = frozenset(
         codes.ERROR_TURNSTILE_TIMEOUT,
         codes.ERROR_INTERNAL_ERROR,
         codes.ERROR_NO_SLOT_AVAILABLE,
+        codes.RUNTIME_FAILED,
+        codes.SOLVER_DEADLINE_EXCEEDED,
     }
 )
 
@@ -150,6 +152,10 @@ def _task_state(
             billing=wire.billing(body.get("billing")),
             resp_key=resp_key if isinstance(resp_key, str) else None,
         )
+    secrets = wire.secret_tokens(settings)
+    exact_field_secrets = wire.exact_secret_tokens(settings)
+    redacted_body = wire.fields(wire.redact(body, secrets, exact_field_secrets))
+    redacted_error = wire.fields(redacted_body.get("error"))
     error = wire.fields(body.get("error"))
     code = error.get("code")
     message = error.get("message")
@@ -158,7 +164,12 @@ def _task_state(
         if code == "solver_error" and isinstance(message, str) and message:
             code = message
         raise errors.TaskFailedError(
-            task_id, code, billing=wire.billing(body.get("billing"))
+            task_id,
+            wire.redact_text(code, secrets),
+            billing=wire.billing(redacted_body.get("billing"), secrets),
+            akamai_failure=wire.akamai_failure(
+                redacted_error.get("akamai_failure"), secrets
+            ),
         )
     raise wire.unexpected(reply, settings)
 
@@ -247,16 +258,30 @@ def wait_for(
 
 
 def _solve_once(
-    body: Body, key: str | None, deadline: float, settings: Settings
+    body: Body,
+    key: str | None,
+    deadline: float,
+    settings: Settings,
+    *,
+    on_task_id: Callable[[str], None] | None = None,
 ) -> Flow[Solution]:
     reply = yield from _create(
         "/api/solve", settings.timeouts.long_request, body, key, settings, deadline
     )
     task_id = wire.solve_timeout_task(reply)
     if task_id is None:
-        task_id, solution = _task_state(reply, settings)
+        try:
+            task_id, solution = _task_state(reply, settings)
+        except errors.TaskFailedError as failure:
+            if on_task_id is not None and failure.task_id:
+                on_task_id(failure.task_id)
+            raise
+        if on_task_id is not None and task_id:
+            on_task_id(task_id)
         if solution is not None:
             return solution
+    elif on_task_id is not None:
+        on_task_id(task_id)
     # The server stopped waiting; the same task is waited for, not a new one.
     return (yield from wait_for(task_id, deadline, settings, None))
 
@@ -287,6 +312,7 @@ def solve(
     end: float,
     attempts: int | None,
     idempotency_key: str | None,
+    on_task_id: Callable[[str], None] | None = None,
 ) -> Flow[Solution]:
     attempts = solve_attempts(settings, attempts)
     # A new task needs a new key, and a key given by the caller is never replaced.
@@ -296,7 +322,11 @@ def solve(
     while True:
         key = _new_key(idempotency_key, settings)
         try:
-            return (yield from _solve_once(body, key, end, settings))
+            return (
+                yield from _solve_once(
+                    body, key, end, settings, on_task_id=on_task_id
+                )
+            )
         except errors.TaskFailedError as failure:
             if attempt >= attempts or failure.code not in RESEND_CODES:
                 raise

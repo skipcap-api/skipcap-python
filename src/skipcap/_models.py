@@ -14,6 +14,15 @@ def check_seconds(name: str, value: float, *, positive: bool = False) -> None:
 
 
 @dataclass(frozen=True, kw_only=True)
+class AkamaiFailure:
+    """Structured failure details for Akamai Web tasks."""
+
+    code: str
+    disposition: str
+    retryable: bool
+
+
+@dataclass(frozen=True, kw_only=True)
 class Billing:
     """Whether a finished task was charged.
 
@@ -64,8 +73,8 @@ class Solution:
     """The answer of a solved task.
 
     ``answer`` is the text for ``image`` and ``text``, the tiles such as
-    ``click:1/4/7`` for ``grid``, and the token for reCAPTCHA, Turnstile,
-    AWS WAF and hCaptcha.
+    ``click:1/4/7`` for ``grid``, the token for reCAPTCHA, Turnstile,
+    AWS WAF and hCaptcha, and the JSON result payload for Akamai Web.
     ``user_agent`` comes with Turnstile, AWS WAF and hCaptcha: use the same
     User-Agent when you send the token. ``resp_key`` is the optional hCaptcha
     Enterprise response key returned alongside the token. ``request_id``
@@ -110,7 +119,8 @@ class Timeouts:
     """``solve()`` of ``image``, ``text`` and ``grid`` tasks."""
     token_deadline: float = 300.0
     """``solve()`` of ``recaptcha_v2``, ``recaptcha_v3``, ``turnstile``,
-    ``aws_waf`` and ``hcaptcha`` tasks, and ``wait()`` without ``interval``."""
+    ``aws_waf``, ``hcaptcha`` and ``akamai_web`` tasks, and ``wait()`` without
+    ``interval``."""
     poll_deadline: float = 180.0
     """``wait()`` with ``interval``."""
 

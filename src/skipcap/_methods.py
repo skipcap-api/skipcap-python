@@ -1,10 +1,12 @@
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from typing import Generic, TypeVar
 
 from ._models import Solution
 from ._tasks import (
+    AkamaiMaterial,
+    AkamaiWebTask,
     AwsWafTask,
     GridTask,
     HCaptchaEnterprisePayload,
@@ -244,6 +246,30 @@ class _TaskMethods(ABC, Generic[_R]):
             domain=domain,
             user_agent=user_agent,
             fallback_to_actual_ua=fallback_to_actual_ua,
+        )
+        return self.solve(
+            task, deadline=deadline, attempts=attempts, idempotency_key=idempotency_key
+        )
+
+    def akamai_web(
+        self,
+        *,
+        material: AkamaiMaterial,
+        page_url: str = "",
+        user_agent: str | None = None,
+        accept_language: str | None = None,
+        cookies: Mapping[str, str] | None = None,
+        deadline: float | None = None,
+        attempts: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> _R:
+        """Generate an Akamai Web challenge payload. See :class:`AkamaiWebTask`."""
+        task = AkamaiWebTask(
+            material=material,
+            page_url=page_url,
+            user_agent=user_agent,
+            accept_language=accept_language,
+            cookies=cookies,
         )
         return self.solve(
             task, deadline=deadline, attempts=attempts, idempotency_key=idempotency_key
